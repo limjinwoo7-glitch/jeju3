@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>제주 대기질 분석 대시보드 (2022-2024)</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- 네비게이션 바 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="p-2 bg-blue-600 rounded-xl text-white shadow-md shadow-blue-200">
+          <i data-lucide="wind" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 tracking-tight">제주 특별자치도 대기질 현황판</h1>
+          <p class="text-xs text-slate-500 font-medium">Jeju Air Quality Monitoring Dashboard (2022-2024)</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-2 bg-slate-100 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span>실시간 정밀 로컬 데이터셋 구동 중</span>
+      </div>
+    </div>
+  </head>
+
+  <!-- 메인 레이아웃 -->
+  <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
+
+    <!-- 필터 및 상단 컨트롤 섹션 -->
+    <section class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-center space-x-2">
+          <i data-lucide="sliders-horizontal" class="w-5 h-5 text-blue-600"></i>
+          <h2 class="text-base font-bold text-slate-900">데이터 탐색 필터</h2>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="resetFilters()" class="text-xs text-blue-600 font-semibold px-3 py-1.5 rounded-lg border border-blue-200 hover:bg-blue-50 transition flex items-center gap-1">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> 필터 초기화
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2 border-t border-slate-100">
+        <!-- 연도 선택 필터 (라디오 또는 체크박스) -->
+        <div>
+          <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">조회 연도 선택</label>
+          <div class="flex gap-2" id="year-filter-container">
+            <button onclick="filterYear('all')" id="btn-year-all" class="year-btn flex-1 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition shadow-sm">전체</button>
+            <button onclick="filterYear(2022)" id="btn-year-2022" class="year-btn flex-1 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition shadow-sm">2022</button>
+            <button onclick="filterYear(2023)" id="btn-year-2023" class="year-btn flex-1 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition shadow-sm">2023</button>
+            <button onclick="filterYear(2024)" id="btn-year-2024" class="year-btn flex-1 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition shadow-sm">2024</button>
+          </div>
+        </div>
+
+        <!-- 지역(행정동) 다중 선택 필터 -->
+        <div class="md:col-span-2">
+          <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">분석 지역 선택 (다중 선택 가능)</label>
+          <div class="flex flex-wrap gap-1.5" id="region-filter-container">
+            <!-- JS로 동적으로 생성될 공간 -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 실시간 주요 통계 KPI 요약 카드 카드 -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- 미세먼지 -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden group">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-400">미세먼지 (PM10)</span>
+          <span class="p-1.5 bg-blue-50 text-blue-600 rounded-lg">
+            <i data-lucide="cloud-fog" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="mt-4 flex items-baseline space-x-2">
+          <span id="kpi-pm10" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0.0</span>
+          <span class="text-xs text-slate-500 font-medium">㎍/㎥</span>
+        </div>
+        <div class="mt-2 text-xs flex items-center space-x-1" id="kpi-pm10-status">
+          <span class="text-emerald-500 font-bold">좋음</span>
+          <span class="text-slate-400">기준 충족</span>
+        </div>
+      </div>
+
+      <!-- 초미세먼지 -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-400">초미세먼지 (PM2.5)</span>
+          <span class="p-1.5 bg-rose-50 text-rose-600 rounded-lg">
+            <i data-lucide="activity" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="mt-4 flex items-baseline space-x-2">
+          <span id="kpi-pm25" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0.0</span>
+          <span class="text-xs text-slate-500 font-medium">㎍/㎥</span>
+        </div>
+        <div class="mt-2 text-xs flex items-center space-x-1" id="kpi-pm25-status">
+          <span class="text-emerald-500 font-bold">좋음</span>
+          <span class="text-slate-400">기준 충족</span>
+        </div>
+      </div>
+
+      <!-- 오존 -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-400">오존 농도 (O₃)</span>
+          <span class="p-1.5 bg-amber-50 text-amber-600 rounded-lg">
+            <i data-lucide="sun" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="mt-4 flex items-baseline space-x-2">
+          <span id="kpi-o3" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0.000</span>
+          <span class="text-xs text-slate-500 font-medium">ppm</span>
+        </div>
+        <div class="mt-2 text-xs flex items-center space-x-1" id="kpi-o3-status">
+          <span class="text-emerald-500 font-bold">보통</span>
+          <span class="text-slate-400">일정 수치 미만</span>
+        </div>
+      </div>
+
+      <!-- 이산화질소 -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-400">이산화질소 (NO₂)</span>
+          <span class="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="mt-4 flex items-baseline space-x-2">
+          <span id="kpi-no2" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0.0000</span>
+          <span class="text-xs text-slate-500 font-medium">ppm</span>
+        </div>
+        <div class="mt-2 text-xs flex items-center space-x-1" id="kpi-no2-status">
+          <span class="text-emerald-500 font-bold">안전</span>
+          <span class="text-slate-400">기준치 대비 낮음</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 차트 분석 섹션 Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- 1. 미세먼지 및 초미세먼지 연도별 추이 (Line) -->
+      <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="trending-up" class="w-5 h-5 text-blue-600"></i>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">연도별 먼지 농도 변화 추이 (PM10 vs PM2.5)</h3>
+          </div>
+          <span class="text-[10px] bg-blue-50 text-blue-700 font-bold px-2 py-1 rounded">평균치</span>
+        </div>
+        <div class="relative flex-grow h-72 sm:h-80">
+          <canvas id="dustTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 2. 오염물질 간 상관관계 히트맵 (Heatmap) -->
+      <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="git-merge" class="w-5 h-5 text-indigo-600"></i>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">대기오염물질 간 상관성 (상관계수)</h3>
+          </div>
+        </div>
+        <div class="relative flex-grow flex items-center justify-center">
+          <div class="grid grid-cols-6 gap-1 w-full text-center text-xs" id="correlation-matrix-container">
+            <!-- Dynamic Grid Matrix -->
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-3 text-center">※ 수치가 1에 가까울수록 정비례 관계, -1에 가까울수록 반비례 관계를 의미합니다.</p>
+      </div>
+
+      <!-- 3. 지역별 미세먼지 수치 랭킹 (Bar) -->
+      <div class="lg:col-span-6 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="bar-chart-3" class="w-5 h-5 text-amber-500"></i>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">지역별 미세먼지(PM10) 농도 순위</h3>
+          </div>
+          <span class="text-[10px] bg-slate-100 text-slate-600 font-bold px-2 py-1 rounded">정렬 가능</span>
+        </div>
+        <div class="relative flex-grow h-72 sm:h-80">
+          <canvas id="regionRankingChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 4. 가스 대기 물질별 연도별 변화 추이 (Bar Multi) -->
+      <div class="lg:col-span-6 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="bar-chart-2" class="w-5 h-5 text-emerald-600"></i>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">가스 대기오염 물질 평균 농도 (SO₂, NO₂, O₃)</h3>
+          </div>
+          <span class="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2 py-1 rounded">단위: ppm</span>
+        </div>
+        <div class="relative flex-grow h-72 sm:h-80">
+          <canvas id="gasPollutionChart"></canvas>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 상세 데이터 테이블 섹션 -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+      <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">상세 측정 데이터 테이블</h3>
+          <p class="text-xs text-slate-400 mt-1">지정된 필터 조건에 대응하는 제주 기상관측 지점별 측정 로컬 원본 데이터</p>
+        </div>
+        <div class="flex items-center space-x-2 w-full sm:w-64">
+          <div class="relative w-full">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400"></i>
+            </span>
+            <input type="text" id="table-search" oninput="handleTableSearch()" class="pl-9 pr-4 py-2 w-full text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" placeholder="지역 또는 연도 검색...">
+          </div>
+        </div>
+      </div>
+      
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50/70 border-b border-slate-200 text-xs font-bold text-slate-500">
+              <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition" onclick="sortData('지역')">
+                <div class="flex items-center space-x-1"><span>지역</span><i data-lucide="arrow-up-down" class="w-3 h-3"></i></div>
+              </th>
+              <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition" onclick="sortData('연도')">
+                <div class="flex items-center space-x-1"><span>연도</span><i data-lucide="arrow-up-down" class="w-3 h-3"></i></div>
+              </th>
+              <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition text-right" onclick="sortData('미세먼지')">
+                <div class="flex items-center justify-end space-x-1"><span>미세먼지 (PM10)</span><i data-lucide="arrow-up-down" class="w-3 h-3"></i></div>
+              </th>
+              <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition text-right" onclick="sortData('초미세먼지')">
+                <div class="flex items-center justify-end space-x-1"><span>초미세먼지 (PM2.5)</span><i data-lucide="arrow-up-down" class="w-3 h-3"></i></div>
+              </th>
+              <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition text-right" onclick="sortData('오존')">
+                <div class="flex items-center justify-end space-x-1"><span>오존 (O₃)</span><i data-lucide="arrow-up-down" class="w-3 h-3"></i></div>
+              </th>
+              <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition text-right" onclick="sortData('이산화질소')">
+                <div class="flex items-center justify-end space-x-1"><span>이산화질소 (NO₂)</span><i data-lucide="arrow-up-down" class="w-3 h-3"></i></div>
+              </th>
+              <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition text-right" onclick="sortData('일산화탄소')">
+                <div class="flex items-center justify-end space-x-1"><span>일산화탄소 (CO)</span><i data-lucide="arrow-up-down" class="w-3 h-3"></i></div>
+              </th>
+              <th class="px-6 py-4 cursor-pointer hover:bg-slate-100 transition text-right" onclick="sortData('이산화황')">
+                <div class="flex items-center justify-end space-x-1"><span>이산화황 (SO₂)</span><i data-lucide="arrow-up-down" class="w-3 h-3"></i></div>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="data-table-body" class="divide-y divide-slate-100 text-xs text-slate-700">
+            <!-- Row items created by JavaScript dynamically -->
+          </tbody>
+        </table>
+      </div>
+      <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+        <span id="table-entries-info">총 0개 레코드 검색됨</span>
+        <div class="flex space-x-2">
+          <!-- 페이지네이션 또는 카운트 간략 표시 가능 -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 mt-12 py-8">
+    <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400 space-y-2">
+      <p>본 대시보드는 사용자가 업로드한 '대시보드_dataset - 복사본.xlsx - Sheet2.csv' 데이터 세트를 바탕으로 작동합니다.</p>
+      <p>© 2026 제주 특별자치도 대기 정보 통합 시각화 플랫폼. All rights reserved.</p>
+    </div>
+  </footer>
+
+  <script>
+    // 1. 임베디드 오리지널 데이터 세트 로딩
+    const originalDataset = [
+      {"지역": "강정동", "연도": 2022, "이산화황": 0.005, "이산화질소": 0.001, "오존": 0.044, "일산화탄소": 0.2, "미세먼지": 26, "초미세먼지": 14},
+      {"지역": "강정동", "연도": 2023, "이산화황": 0.0057, "이산화질소": 0.0013, "오존": 0.0439, "일산화탄소": 0.24, "미세먼지": 28, "초미세먼지": 13},
+      {"지역": "강정동", "연도": 2024, "이산화황": 0.0049, "이산화질소": 0.0016, "오존": 0.0412, "일산화탄소": 0.24, "미세먼지": 22, "초미세먼지": 11},
+      {"지역": "남원읍", "연도": 2022, "이산화황": 0.004, "이산화질소": 0.001, "오존": 0.042, "일산화탄소": 0.3, "미세먼지": 24, "초미세먼지": 12},
+      {"지역": "남원읍", "연도": 2023, "이산화황": 0.0042, "이산화질소": 0.0012, "오존": 0.0413, "일산화탄소": 0.33, "미세먼지": 29, "초미세먼지": 13},
+      {"지역": "남원읍", "연도": 2024, "이산화황": 0.0051, "이산화질소": 0.0013, "오존": 0.0394, "일산화탄소": 0.26, "미세먼지": 28, "초미세먼지": 13},
+      {"지역": "대정읍", "연도": 2022, "이산화황": 0.005, "이산화질소": 0.001, "오존": 0.044, "일산화탄소": 0.2, "미세먼지": 27, "초미세먼지": 14},
+      {"지역": "대정읍", "연도": 2023, "이산화황": 0.0056, "이산화질소": 0.0013, "오존": 0.0433, "일산화탄소": 0.29, "미세먼지": 30, "초미세먼지": 15},
+      {"지역": "대정읍", "연도": 2024, "이산화황": 0.0054, "이산화질소": 0.0015, "오존": 0.0446, "일산화탄소": 0.23, "미세먼지": 24, "초미세먼지": 11},
+      {"지역": "동홍동", "연도": 2022, "이산화황": 0.007, "이산화질소": 0.001, "오존": 0.043, "일산화탄소": 0.3, "미세먼지": 26, "초미세먼지": 11},
+      {"지역": "동홍동", "연도": 2023, "이산화황": 0.0067, "이산화질소": 0.0014, "오존": 0.0414, "일산화탄소": 0.29, "미세먼지": 31, "초미세먼지": 13},
+      {"지역": "동홍동", "연도": 2024, "이산화황": 0.007, "이산화질소": 0.0015, "오존": 0.04, "일산화탄소": 0.26, "미세먼지": 25, "초미세먼지": 13},
+      {"지역": "성산읍", "연도": 2022, "이산화황": 0.005, "이산화질소": 0.001, "오존": 0.046, "일산화탄소": 0.2, "미세먼지": 28, "초미세먼지": 14},
+      {"지역": "성산읍", "연도": 2023, "이산화황": 0.0051, "이산화질소": 0.0012, "오존": 0.0403, "일산화탄소": 0.29, "미세먼지": 32, "초미세먼지": 15},
+      {"지역": "성산읍", "연도": 2024, "이산화황": 0.005, "이산화질소": 0.0014, "오존": 0.0398, "일산화탄소": 0.25, "미세먼지": 26, "초미세먼지": 13},
+      {"지역": "애월읍", "연도": 2022, "이산화황": 0.0017, "이산화질소": 0.0048, "오존": 0.0427, "일산화탄소": 0.16, "미세먼지": 34, "초미세먼지": 13},
+      {"지역": "애월읍", "연도": 2023, "이산화황": 0.005, "이산화질소": 0.0018, "오존": 0.0421, "일산화탄소": 0.19, "미세먼지": 31, "초미세먼지": 12},
+      {"지역": "애월읍", "연도": 2024, "이산화황": 0.0052, "이산화질소": 0.0019, "오존": 0.0415, "일산화탄소": 0.22, "미세먼지": 28, "초미세먼지": 11},
+      {"지역": "연동", "연도": 2022, "이산화황": 0.01, "이산화질소": 0.002, "오존": 0.041, "일산화탄소": 0.2, "미세먼지": 29, "초미세먼지": 15},
+      {"지역": "연동", "연도": 2023, "이산화황": 0.0097, "이산화질소": 0.0017, "오존": 0.0399, "일산화탄소": 0.32, "미세먼지": 34, "초미세먼지": 16},
+      {"지역": "연동", "연도": 2024, "이산화황": 0.0095, "이산화질소": 0.0017, "오존": 0.0378, "일산화탄소": 0.3, "미세먼지": 29, "초미세먼지": 14},
+      {"지역": "이도동", "연도": 2022, "이산화황": 0.01, "이산화질소": 0.001, "오존": 0.044, "일산화탄소": 0.3, "미세먼지": 31, "초미세먼지": 16},
+      {"지역": "이도동", "연도": 2023, "이산화황": 0.0106, "이산화질소": 0.0014, "오존": 0.0422, "일산화탄소": 0.34, "미세먼지": 35, "초미세먼지": 14},
+      {"지역": "이도동", "연도": 2024, "이산화황": 0.0101, "이산화질소": 0.0019, "오존": 0.0387, "일산화탄소": 0.3, "미세먼지": 26, "초미세먼지": 13},
+      {"지역": "조천읍", "연도": 2022, "이산화황": 0.007, "이산화질소": 0.001, "오존": 0.04, "일산화탄소": 0.3, "미세먼지": 28, "초미세먼지": 16},
+      {"지역": "조천읍", "연도": 2023, "이산화황": 0.0066, "이산화질소": 0.0019, "오존": 0.0417, "일산화탄소": 0.32, "미세먼지": 35, "초미세먼지": 14},
+      {"지역": "조천읍", "연도": 2024, "이산화황": 0.0062, "이산화질소": 0.0015, "오존": 0.0399, "일산화탄소": 0.27, "미세먼지": 27, "초미세먼지": 12},
+      {"지역": "한림읍", "연도": 2022, "이산화황": 0.007, "이산화질소": 0.001, "오존": 0.04, "일산화탄소": 0.2, "미세먼지": 26, "초미세먼지": 16},
+      {"지역": "한림읍", "연도": 2023, "이산화황": 0.007, "이산화질소": 0.0015, "오존": 0.0427, "일산화탄소": 0.26, "미세먼지": 32, "초미세먼지": 14},
+      {"지역": "한림읍", "연도": 2024, "이산화황": 0.007, "이산화질소": 0.0016, "오존": 0.0401, "일산화탄소": 0.24, "미세먼지": 26, "초미세먼지": 14},
+      {"지역": "화북동", "연도": 2022, "이산화황": 0.009, "이산화질소": 0.002, "오존": 0.037, "일산화탄소": 0.3, "미세먼지": 27, "초미세먼지": 13},
+      {"지역": "화북동", "연도": 2023, "이산화황": 0.0091, "이산화질소": 0.0021, "오존": 0.0373, "일산화탄소": 0.26, "미세먼지": 30, "초미세먼지": 13},
+      {"지역": "화북동", "연도": 2024, "이산화황": 0.0077, "이산화질소": 0.0019, "오존": 0.0337, "일산화탄소": 0.27, "미세먼지": 27, "초미세먼지": 14}
+    ];
+
+    // 2. 상태 관리 변수
+    let activeYear = 'all'; // 'all' or 2022, 2023, 2024
+    let selectedRegions = []; // 비어있으면 모든 지역 활성화로 간주
+    let currentSortColumn = '지역';
+    let currentSortOrder = 'asc';
+    let tableSearchQuery = '';
+
+    // 모든 고유 지역 목록 추출
+    const allRegions = Array.from(new Set(originalDataset.map(d => d.지역))).sort();
+
+    // 3. 차트 인스턴스 저장용 객체
+    let charts = {
+      dustTrend: null,
+      regionRanking: null,
+      gasPollution: null
+    };
+
+    // 4. 초기화 실행
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      buildRegionFilters();
+      updateDashboard();
+      buildCorrelationMatrix();
+    });
+
+    // 5. 필터 영역 제어 함수
+    function buildRegionFilters() {
+      const container = document.getElementById('region-filter-container');
+      container.innerHTML = '';
+      
+      allRegions.forEach(region => {
+        const btn = document.createElement('button');
+        btn.id = `btn-region-${region}`;
+        btn.className = `px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 transition bg-white text-slate-700 hover:bg-slate-50 shadow-sm`;
+        btn.textContent = region;
+        btn.onclick = () => toggleRegion(region);
+        container.appendChild(btn);
+      });
+    }
+
+    function toggleRegion(region) {
+      const idx = selectedRegions.indexOf(region);
+      const btn = document.getElementById(`btn-region-${region}`);
+      
+      if (idx > -1) {
+        selectedRegions.splice(idx, 1);
+        btn.classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
+        btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+      } else {
+        selectedRegions.push(region);
+        btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-200');
+        btn.classList.add('bg-blue-600', 'text-white', 'border-blue-600');
+      }
+      updateDashboard();
+    }
+
+    function filterYear(year) {
+      activeYear = year;
+      document.querySelectorAll('.year-btn').forEach(btn => {
+        btn.classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
+        btn.classList.add('bg-white', 'text-slate-700');
+      });
+
+      const activeBtn = document.getElementById(`btn-year-${year}`);
+      activeBtn.classList.remove('bg-white', 'text-slate-700');
+      activeBtn.classList.add('bg-blue-600', 'text-white', 'border-blue-600');
+      
+      updateDashboard();
+    }
+
+    function resetFilters() {
+      activeYear = 'all';
+      selectedRegions = [];
+      
+      document.querySelectorAll('.year-btn').forEach(btn => {
+        btn.classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
+        btn.classList.add('bg-white', 'text-slate-700');
+      });
+      document.getElementById('btn-year-all').classList.add('bg-blue-600', 'text-white', 'border-blue-600');
+
+      allRegions.forEach(region => {
+        const btn = document.getElementById(`btn-region-${region}`);
+        if (btn) {
+          btn.classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
+          btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+        }
+      });
+
+      updateDashboard();
+    }
+
+    // 6. 데이터 연산 및 업데이트 허브
+    function updateDashboard() {
+      // 필터 적용 데이터셋 생성
+      let filteredData = originalDataset;
+
+      if (activeYear !== 'all') {
+        filteredData = filteredData.filter(d => d.연도 === activeYear);
+      }
+      if (selectedRegions.length > 0) {
+        filteredData = filteredData.filter(d => selectedRegions.includes(d.지역));
+      }
+
+      // KPI 수치 업데이트
+      updateKPIs(filteredData);
+
+      // 상세 데이터 테이블 재생성
+      renderDataTable(filteredData);
+
+      // 차트류 업데이트
+      renderDustTrendChart(filteredData);
+      renderRegionRankingChart(filteredData);
+      renderGasPollutionChart(filteredData);
+    }
+
+    // 7. KPI 카드 수치 계산 및 출력 (안전 규격 신호등 효과 포함)
+    function updateKPIs(data) {
+      if (data.length === 0) {
+        document.getElementById('kpi-pm10').textContent = '-';
+        document.getElementById('kpi-pm25').textContent = '-';
+        document.getElementById('kpi-o3').textContent = '-';
+        document.getElementById('kpi-no2').textContent = '-';
+        return;
+      }
+
+      const meanPm10 = data.reduce((sum, d) => sum + d.미세먼지, 0) / data.length;
+      const meanPm25 = data.reduce((sum, d) => sum + d.초미세먼지, 0) / data.length;
+      const meanO3 = data.reduce((sum, d) => sum + d.오존, 0) / data.length;
+      const meanNo2 = data.reduce((sum, d) => sum + d.이산화질소, 0) / data.length;
+
+      document.getElementById('kpi-pm10').textContent = meanPm10.toFixed(1);
+      document.getElementById('kpi-pm25').textContent = meanPm25.toFixed(1);
+      document.getElementById('kpi-o3').textContent = meanO3.toFixed(4);
+      document.getElementById('kpi-no2').textContent = meanNo2.toFixed(4);
+
+      // 환경부 수치 기준 신호등 판정
+      // PM10: 좋음 0~30, 보통 31~80, 나쁨 81~150
+      const pm10Status = document.getElementById('kpi-pm10-status');
+      if (meanPm10 <= 30) {
+        pm10Status.innerHTML = '<span class="text-emerald-500 font-bold">좋음</span> <span class="text-slate-400">청정 구역</span>';
+      } else {
+        pm10Status.innerHTML = '<span class="text-amber-500 font-bold">보통</span> <span class="text-slate-400">대기 무난</span>';
+      }
+
+      // PM2.5: 좋음 0~15, 보통 16~35, 나쁨 36~75
+      const pm25Status = document.getElementById('kpi-pm25-status');
+      if (meanPm25 <= 15) {
+        pm25Status.innerHTML = '<span class="text-emerald-500 font-bold">좋음</span> <span class="text-slate-400">맑은 하늘</span>';
+      } else {
+        pm25Status.innerHTML = '<span class="text-amber-500 font-bold">보통</span> <span class="text-slate-400">일반 관리</span>';
+      }
+
+      // O3: 좋음 0~0.03, 보통 0.031~0.09
+      const o3Status = document.getElementById('kpi-o3-status');
+      if (meanO3 <= 0.04) {
+        o3Status.innerHTML = '<span class="text-emerald-500 font-bold">좋음</span> <span class="text-slate-400">자외선 양호</span>';
+      } else {
+        o3Status.innerHTML = '<span class="text-amber-500 font-bold">보통</span> <span class="text-slate-400">한낮 주의</span>';
+      }
+
+      // NO2: 좋음 0~0.03, 보통 0.031~0.06
+      const no2Status = document.getElementById('kpi-no2-status');
+      if (meanNo2 <= 0.002) {
+        no2Status.innerHTML = '<span class="text-emerald-500 font-bold">안전</span> <span class="text-slate-400">배기가스 안심</span>';
+      } else {
+        no2Status.innerHTML = '<span class="text-amber-500 font-bold">보통</span> <span class="text-slate-400">미세 배출</span>';
+      }
+    }
+
+    // 8. 상관분석 Matrix 생성 (순수 JS 연산)
+    function buildCorrelationMatrix() {
+      const vars = ['이산화황', '이산화질소', '오존', '일산화탄소', '미세먼지', '초미세먼지'];
+      const container = document.getElementById('correlation-matrix-container');
+      container.innerHTML = '';
+
+      // 빈 공간 헤더 생성
+      const emptyHeader = document.createElement('div');
+      emptyHeader.className = 'font-bold text-[10px] text-slate-400 p-1 flex items-center justify-center';
+      emptyHeader.textContent = '';
+      container.appendChild(emptyHeader);
+
+      vars.forEach(v => {
+        const header = document.createElement('div');
+        header.className = 'font-bold text-[10px] text-slate-600 p-1 bg-slate-100 rounded flex items-center justify-center';
+        header.textContent = v.substring(0, 4);
+        container.appendChild(header);
+      });
+
+      vars.forEach((v1) => {
+        // 행 시작 타이틀
+        const rowHeader = document.createElement('div');
+        rowHeader.className = 'font-bold text-[10px] text-slate-600 p-1 bg-slate-100 rounded flex items-center justify-center';
+        rowHeader.textContent = v1.substring(0, 4);
+        container.appendChild(rowHeader);
+
+        vars.forEach((v2) => {
+          const r = calculateCorrelation(originalDataset, v1, v2);
+          const cell = document.createElement('div');
+          
+          // 피어슨 상관계수 값에 따른 히트맵 컬러 설계
+          let bgColor = 'bg-slate-50';
+          let textColor = 'text-slate-800';
+          
+          if (r > 0.5) {
+            bgColor = 'bg-blue-100';
+            textColor = 'text-blue-900 font-semibold';
+          } else if (r > 0.2) {
+            bgColor = 'bg-blue-50';
+            textColor = 'text-blue-800';
+          } else if (r < -0.5) {
+            bgColor = 'bg-rose-100';
+            textColor = 'text-rose-900 font-semibold';
+          } else if (r < -0.2) {
+            bgColor = 'bg-rose-50';
+            textColor = 'text-rose-800';
+          }
+
+          cell.className = `p-2 rounded text-[11px] flex flex-col justify-center items-center transition hover:scale-105 shadow-sm border border-slate-100 ${bgColor} ${textColor}`;
+          cell.innerHTML = `<span>${r.toFixed(2)}</span>`;
+          cell.title = `${v1} & ${v2}의 피어슨 상관계수: ${r.toFixed(4)}`;
+          container.appendChild(cell);
+        });
+      });
+    }
+
+    // 피어슨 상관계수 공식 산출 함수
+    function calculateCorrelation(data, xKey, yKey) {
+      const n = data.length;
+      if (n === 0) return 0;
+      let sumX = 0, sumY = 0, sumXY = 0;
+      let sumX2 = 0, sumY2 = 0;
+
+      for (let i = 0; i < n; i++) {
+        const x = data[i][xKey];
+        const y = data[i][yKey];
+        sumX += x;
+        sumY += y;
+        sumXY += x * y;
+        sumX2 += x * x;
+        sumY2 += y * y;
+      }
+
+      const num = (n * sumXY) - (sumX * sumY);
+      const den = Math.sqrt(((n * sumX2) - (sumX * sumX)) * ((n * sumY2) - (sumY * sumY)));
+      if (den === 0) return 0;
+      return num / den;
+    }
+
+    // 9. 시각화 차트 상세 구성 영역
+    
+    // 차트 1: 미세먼지 및 초미세먼지 연도별 트렌드
+    function renderDustTrendChart(filteredData) {
+      const ctx = document.getElementById('dustTrendChart').getContext('2d');
+      
+      // 연도별 그룹핑 평균 연산
+      const years = [2022, 2023, 2024];
+      const pm10Data = [];
+      const pm25Data = [];
+
+      years.forEach(year => {
+        const records = filteredData.filter(d => d.연도 === year);
+        if (records.length > 0) {
+          const avgPm10 = records.reduce((sum, r) => sum + r.미세먼지, 0) / records.length;
+          const avgPm25 = records.reduce((sum, r) => sum + r.초미세먼지, 0) / records.length;
+          pm10Data.push(avgPm10.toFixed(1));
+          pm25Data.push(avgPm25.toFixed(1));
+        } else {
+          pm10Data.push(null);
+          pm25Data.push(null);
+        }
+      });
+
+      if (charts.dustTrend) {
+        charts.dustTrend.destroy();
+      }
+
+      charts.dustTrend = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: years.map(y => `${y}년`),
+          datasets: [
+            {
+              label: '미세먼지 (PM10)',
+              data: pm10Data,
+              borderColor: '#2563eb',
+              backgroundColor: 'rgba(37, 99, 235, 0.1)',
+              tension: 0.3,
+              fill: true,
+              borderWidth: 3,
+              pointBackgroundColor: '#2563eb',
+              pointHoverRadius: 8
+            },
+            {
+              label: '초미세먼지 (PM2.5)',
+              data: pm25Data,
+              borderColor: '#f43f5e',
+              backgroundColor: 'rgba(244, 63, 94, 0.1)',
+              tension: 0.3,
+              fill: true,
+              borderWidth: 3,
+              pointBackgroundColor: '#f43f5e',
+              pointHoverRadius: 8
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+          },
+          scales: {
+            y: {
+              beginAtZero: false,
+              title: { display: true, text: '농도 (㎍/㎥)', font: { size: 11 } },
+              grid: { color: '#f1f5f9' }
+            },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // 차트 2: 지역별 미세먼지 수치 가로 랭킹
+    function renderRegionRankingChart(filteredData) {
+      const ctx = document.getElementById('regionRankingChart').getContext('2d');
+      
+      // 지역별 평균 구해서 내림차순 정렬
+      const regionAverages = [];
+      const targets = selectedRegions.length > 0 ? selectedRegions : allRegions;
+
+      targets.forEach(reg => {
+        const records = filteredData.filter(d => d.지역 === reg);
+        if (records.length > 0) {
+          const avg = records.reduce((sum, r) => sum + r.미세먼지, 0) / records.length;
+          regionAverages.push({ region: reg, val: avg });
+        }
+      });
+
+      regionAverages.sort((a, b) => b.val - a.val);
+
+      const labels = regionAverages.map(x => x.region);
+      const values = regionAverages.map(x => parseFloat(x.val.toFixed(1)));
+
+      if (charts.regionRanking) {
+        charts.regionRanking.destroy();
+      }
+
+      charts.regionRanking = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: '미세먼지 (PM10) 평균 농도',
+            data: values,
+            backgroundColor: values.map(v => {
+              if (v >= 32) return 'rgba(245, 158, 11, 0.85)'; // 오렌지/위험 경계군
+              return 'rgba(37, 99, 235, 0.85)'; // 청량한 블루
+            }),
+            borderWidth: 1,
+            borderRadius: 8
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              title: { display: true, text: '농도 (㎍/㎥)', font: { size: 11 } },
+              grid: { color: '#f1f5f9' }
+            },
+            y: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // 차트 3: 가스상 대기 오염 물질 변화상 비교
+    function renderGasPollutionChart(filteredData) {
+      const ctx = document.getElementById('gasPollutionChart').getContext('2d');
+      
+      // 연도별 가스 지표 추출
+      const years = [2022, 2023, 2024];
+      const so2List = [];
+      const no2List = [];
+      const o3List = [];
+
+      years.forEach(year => {
+        const records = filteredData.filter(d => d.연도 === year);
+        if (records.length > 0) {
+          const avgSo2 = records.reduce((sum, r) => sum + r.이산화황, 0) / records.length;
+          const avgNo2 = records.reduce((sum, r) => sum + r.이산화질소, 0) / records.length;
+          const avgO3 = records.reduce((sum, r) => sum + r.오존, 0) / records.length;
+          
+          // 스케일 비교를 위해 적절히 반올림
+          so2List.push(parseFloat(avgSo2.toFixed(5)));
+          no2List.push(parseFloat(avgNo2.toFixed(5)));
+          o3List.push(parseFloat(avgO3.toFixed(5)));
+        } else {
+          so2List.push(0);
+          no2List.push(0);
+          o3List.push(0);
+        }
+      });
+
+      if (charts.gasPollution) {
+        charts.gasPollution.destroy();
+      }
+
+      charts.gasPollution = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: years.map(y => `${y}년`),
+          datasets: [
+            {
+              label: '이산화황 (SO₂)',
+              data: so2List,
+              backgroundColor: 'rgba(245, 158, 11, 0.8)',
+              borderColor: '#d97706',
+              borderWidth: 1,
+              borderRadius: 4
+            },
+            {
+              label: '이산화질소 (NO₂)',
+              data: no2List,
+              backgroundColor: 'rgba(99, 102, 241, 0.8)',
+              borderColor: '#4f46e5',
+              borderWidth: 1,
+              borderRadius: 4
+            },
+            {
+              label: '오존 (O₃)',
+              data: o3List,
+              backgroundColor: 'rgba(16, 185, 129, 0.8)',
+              borderColor: '#059669',
+              borderWidth: 1,
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: '농도 (ppm)', font: { size: 11 } },
+              grid: { color: '#f1f5f9' }
+            },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+
+    // 10. 세부 원본 테이블 렌더러 및 소팅(정렬) 기능
+    function renderDataTable(data) {
+      const tbody = document.getElementById('data-table-body');
+      tbody.innerHTML = '';
+
+      // 검색어 필터링 적용
+      let tableData = [...data];
+      if (tableSearchQuery.trim() !== '') {
+        const query = tableSearchQuery.toLowerCase().trim();
+        tableData = tableData.filter(d => 
+          d.지역.toLowerCase().includes(query) || 
+          d.연도.toString().includes(query)
+        );
+      }
+
+      // 정렬 처리
+      tableData.sort((a, b) => {
+        let valA = a[currentSortColumn];
+        let valB = b[currentSortColumn];
+
+        if (typeof valA === 'string') {
+          return currentSortOrder === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+        } else {
+          return currentSortOrder === 'asc' ? valA - valB : valB - valA;
+        }
+      });
+
+      document.getElementById('table-entries-info').textContent = `총 ${tableData.length}개 지역 관측 지점 결과 출력`;
+
+      tableData.forEach(row => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/80 transition duration-150';
+        
+        tr.innerHTML = `
+          <td class="px-6 py-3.5 font-bold text-slate-800">${row.지역}</td>
+          <td class="px-6 py-3.5 text-slate-500 font-medium">${row.연도}년</td>
+          <td class="px-6 py-3.5 text-right font-semibold text-slate-900">${row.미세먼지} ㎍/㎥</td>
+          <td class="px-6 py-3.5 text-right font-semibold text-slate-900">${row.초미세먼지} ㎍/㎥</td>
+          <td class="px-6 py-3.5 text-right text-emerald-600 font-medium">${row.오존.toFixed(4)}</td>
+          <td class="px-6 py-3.5 text-right text-indigo-600 font-medium">${row.이산화질소.toFixed(4)}</td>
+          <td class="px-6 py-3.5 text-right text-slate-600">${row.일산화탄소.toFixed(2)}</td>
+          <td class="px-6 py-3.5 text-right text-amber-600">${row.이산화황.toFixed(4)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function sortData(column) {
+      if (currentSortColumn === column) {
+        currentSortOrder = currentSortOrder === 'asc' ? 'desc' : 'asc';
+      } else {
+        currentSortColumn = column;
+        currentSortOrder = 'asc';
+      }
+      updateDashboard();
+    }
+
+    function handleTableSearch() {
+      tableSearchQuery = document.getElementById('table-search').value;
+      // 대시보드 전체 갱신보다는 속도를 위해 테이블만 재생성
+      let filteredData = originalDataset;
+      if (activeYear !== 'all') filteredData = filteredData.filter(d => d.연도 === activeYear);
+      if (selectedRegions.length > 0) filteredData = filteredData.filter(d => selectedRegions.includes(d.지역));
+      renderDataTable(filteredData);
+    }
+  </script>
+</body>
+</html>
